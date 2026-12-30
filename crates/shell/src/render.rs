@@ -37,6 +37,11 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        st.cfg.general.show_seconds = has("seconds");
+        if let Some(format) = val("clock") {
+            st.cfg.general.clock_format = smooth_core::bar_clock::pattern(format).into();
+            st.drafts.insert(Field::ClockFormat, TextBox::new(&st.cfg.general.clock_format));
+        }
         let name = args.first().map_or("bar", |s| s.as_str());
         if name=="snip" {
             let (w,h)=((368.*scale).round() as u32,(76.*scale).round() as u32);

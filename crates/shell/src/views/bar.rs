@@ -317,11 +317,22 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
-            let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
-            chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
-                f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+            let g = &st.cfg.general;
+            let time = st.bar_clock(&g.clock_format);
+            let custom = !g.clock_format.is_empty();
+            let detail = if custom { time.clone() } else { smooth_core::i18n::long_date(day) + ", " + &time };
+            chunk(f, tr("Home"), detail, Act::Toggle(What::Home), &mut |f| {
+                if !custom {
+                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                    f.gap(7.0);
+                    let sample = smooth_core::bar_clock::display(22 * 3600 + 58 * 60 + 58, st.h24(), g.show_seconds, "");
+                    f.sized(&time, &sample, 13.5, 600, c.text);
+                } else {
+                    // Reserve two digits for unpadded seconds. A pasted pattern cannot crowd out the apps.
+                    let sample = smooth_core::bar_clock::display(st.now - st.now.rem_euclid(60) + 58, st.h24(), false, &g.clock_format);
+                    let width = f.sh.measure(&sample, 13.5, 600, None).0.ceil() + 2.0;
+                    f.add(width.min(ctx.w * 0.4), |ui, r| ui.text(&time, r, 13.5, 600, c.text));
+                }
             });
             f.gap(4.0);
             return;

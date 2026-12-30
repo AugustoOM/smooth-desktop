@@ -150,6 +150,8 @@ pub struct General {
     pub find_key: bool,
     pub settings_key: u8,
     pub clock: Clock,
+    pub show_seconds: bool,
+    pub clock_format: String,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
     pub updates: bool,
@@ -301,6 +303,8 @@ impl Default for General {
             find_key: true,
             settings_key: 0,
             clock: Clock::Auto,
+            show_seconds: false,
+            clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
             welcomed: false,
@@ -430,6 +434,10 @@ impl Config {
         if crate::i18n::find(&self.general.language).is_none() {
             self.general.language = crate::i18n::AUTO.into();
         }
+        let format = crate::bar_clock::pattern(&self.general.clock_format);
+        if format != self.general.clock_format {
+            self.general.clock_format = format.to_owned();
+        }
         let mut seen = std::collections::HashSet::new();
         self.bar.order.retain(|i| seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
@@ -464,6 +472,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn taskbar_clock_defaults_and_round_trip() {
+        let mut c = Config::parse("[general]\nclock = 'h12'");
+        assert!(!c.general.show_seconds && c.general.clock_format.is_empty());
+        c.general.show_seconds = true;
+        c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.general, c.general);
+    }
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");

@@ -769,7 +769,7 @@ impl App {
                     });
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::ClockFormat | Field::Font | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -778,6 +778,11 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::ClockFormat => {
+                let format = smooth_core::bar_clock::pattern(&t);
+                self.st.drafts.insert(f, TextBox::new(format));
+                self.set(|c| c.general.clock_format = format.into());
+            }
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.

@@ -126,6 +126,7 @@ struct Head {
     /// The same with `{month}` and `{year}`.
     month_year: &'static str,
     months: Vec<&'static str>,
+    months_short: Vec<&'static str>,
     months_nominative: Vec<&'static str>,
     days: Vec<&'static str>,
     days_short: Vec<&'static str>,
@@ -159,6 +160,7 @@ impl Head {
             long_date: "{weekday}, {month} {day}",
             month_year: "{month} {year}",
             months: vec![],
+            months_short: vec![],
             months_nominative: vec![],
             days: vec![],
             days_short: vec![],
@@ -184,6 +186,7 @@ impl Head {
                 "long_date" => c.long_date = value,
                 "month_year" => c.month_year = value,
                 "months" => c.months = list(value),
+                "months_short" => c.months_short = list(value),
                 "months_nominative" => c.months_nominative = list(value),
                 "days" => c.days = list(value),
                 "days_short" => c.days_short = list(value),
@@ -329,6 +332,12 @@ pub fn weekday(w: usize) -> &'static str {
 pub fn weekday_short(w: usize) -> &'static str {
     name(|c| &c.days_short, w % 7)
 }
+pub fn month_short(m: u8) -> &'static str {
+    name(|c| &c.months_short, (m.max(1) as usize - 1) % 12)
+}
+pub fn date_month(m: u8) -> &'static str {
+    name(|c| &c.months, (m.max(1) as usize - 1) % 12)
+}
 pub fn month(m: u8) -> &'static str {
     name(|c| &c.months_nominative, (m.max(1) as usize - 1) % 12)
 }
@@ -343,7 +352,7 @@ pub fn capital(s: &str) -> String {
 }
 /// `Thursday, December 24` / `czwartek, 24 grudnia`.
 pub fn long_date(d: crate::date::Date) -> String {
-    let month = name(|c| &c.months, (d.m.max(1) as usize - 1) % 12);
+    let month = date_month(d.m);
     current().head().long_date.replace("{weekday}", weekday(d.weekday())).replace("{day}", &d.d.to_string()).replace("{month}", month)
 }
 
@@ -369,6 +378,18 @@ mod tests {
         LOCK.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    #[test]
+    fn localized_bar_clock() {
+        let _g = alone();
+        let now = crate::date::Date::new(2026, 12, 30).at(14 * 60 + 20) + 35;
+        let render = |f| crate::bar_clock::display(now, false, false, f);
+        set_language("es");
+        assert_eq!(render("d/m | dddd dd mmmm | HH:nn:ss"), "30/12 | miércoles 30 diciembre | 14:20:35");
+        set_language("pl");
+        assert_eq!(render("dd mmmm"), "30 grudnia");
+        set_language("en");
+        assert_eq!(render("ddd dd mmm • HH:nn:ss"), "Wed 30 Dec • 14:20:35");
+    }
     #[test]
     fn plurals_and_dates() {
         let _g = alone();
@@ -472,7 +493,7 @@ mod tests {
             let c = l.head();
             assert!(!c.name.is_empty(), "{}: no name", l.code);
             assert!(c.tags.iter().all(|t| tags.insert(t)), "{}: a tag is used twice", l.code);
-            for (what, n, v) in [("months", 12, &c.months), ("months_nominative", 12, &c.months_nominative), ("days", 7, &c.days), ("days_short", 7, &c.days_short), ("units", 4, &c.units)] {
+            for (what, n, v) in [("months", 12, &c.months), ("months_short", 12, &c.months_short), ("months_nominative", 12, &c.months_nominative), ("days", 7, &c.days), ("days_short", 7, &c.days_short), ("units", 4, &c.units)] {
                 assert_eq!(v.len(), n, "{}: {what}", l.code);
                 assert!(v.iter().all(|x| !x.is_empty()), "{}: {what} has an empty one", l.code);
             }

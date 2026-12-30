@@ -136,6 +136,22 @@ mod tests {
         Gfx::fonts().unwrap()
     }
     #[test]
+    fn clock_seconds_do_not_move_the_other_islands() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1366.0, 768.0);
+        st.cfg.general.show_seconds = true;
+        for format in ["", "d/m | dddd dd mmmm | HH:nn:ss", "HH:nn:s"] {
+            st.cfg.general.clock_format = format.into();
+            st.now = 14 * 3600;
+            let original = islands(&st, &sh, &mut ctx, None);
+            assert!(original.iter().any(|(i, _)| *i == Island::Status));
+            for _ in 1..60 {
+                st.now += 1;
+                assert_eq!(islands(&st, &sh, &mut ctx, None), original, "{format} at {}", st.now);
+            }
+        }
+    }
+    #[test]
     fn tray_only_takes_space_for_visible_pins() {
         let sh = shared();
         let (mut ctx, mut st) = screen(1920.0, 1080.0);

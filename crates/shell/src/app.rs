@@ -43,6 +43,7 @@ pub(crate) enum DragTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
     Minute,
+    BarClock,
     Second,
     Stats,
     /// Something the pill shows has run out.
@@ -487,6 +488,7 @@ impl App {
     fn settle(&mut self) -> Option<Instant> {
         if self.dirty != 0 {
             self.aside();
+            self.sync_bar_clock();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
             self.rehover();
@@ -499,6 +501,27 @@ impl App {
             }
         }
         self.timers.iter().map(|t| t.1).chain(next).min()
+    }
+
+    /// Sync before painting a newly revealed bar. The countdown has its own, unrelated phase.
+    fn sync_bar_clock(&mut self) {
+        use smooth_core::bar_clock::{pattern, shows_seconds};
+        let g = &self.st.cfg.general;
+        let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+        let preview = self.visible && self.panel() == Some(&What::Settings(Page::General));
+        let needed = bar && shows_seconds(&g.clock_format, g.show_seconds)
+            || preview && shows_seconds(pattern(self.st.draft(Field::ClockFormat)), false);
+        if !needed {
+            if self.waiting(Tick::BarClock) {
+                self.cancel(Tick::BarClock);
+            }
+        } else if !self.waiting(Tick::BarClock) {
+            // Read both the second and its fraction from the same sample. Late wakes never accumulate.
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            self.st.now = util::to_local(now.as_secs() as i64);
+            self.after(Tick::BarClock, 1000 - u64::from(now.subsec_millis()));
+            self.dirty |= topic::BAR_CLOCK;
+        }
     }
 
     fn refresh(&mut self, dirty: u32) {
@@ -610,6 +633,7 @@ impl App {
                 self.screen_time();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
+            Tick::BarClock => self.dirty |= topic::BAR_CLOCK,
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
@@ -1987,7 +2011,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::ClockFormat, &c.general.clock_format), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
