@@ -248,7 +248,11 @@ fn rows(l: &mut List, p: Page) {
             let format = smooth_core::bar_clock::pattern(st.draft(Field::ClockFormat));
             l.field(tr("Custom format"), tr("Leave blank to use the clock settings above."), Field::ClockFormat, "ddd dd mmm | HH:nn:ss");
             if !format.is_empty() {
-                l.note(&st.bar_clock(format));
+                l.finish_row();
+                let area = l.a.cut_top(30.0).inset(4.0, 0.0);
+                if !l.dry {
+                    super::bar::custom_clock(st, l.ui.p.shared(), Some(l.ui), format, area);
+                }
             }
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");

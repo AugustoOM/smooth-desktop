@@ -95,6 +95,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "clock" => {
+            st.now += 35;
+            What::Island(Island::Status)
+        }
         "home" => What::Home,
         "home-exact" => {
             (st.timer, st.timer_exact) = (None, true);

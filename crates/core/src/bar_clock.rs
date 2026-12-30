@@ -38,6 +38,45 @@ pub fn shows_seconds(format: &str, seconds: bool) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Date,
+    Time,
+}
+
+/// Keep punctuation within a section (e.g. HH:nn:ss) in that section's style.
+/// A separator between date and time belongs to the date, in either order.
+pub fn sections(mut format: &str) -> impl Iterator<Item = (Section, &str)> {
+    use Section::{Date, Time};
+    std::iter::from_fn(move || {
+        if format.is_empty() {
+            return None;
+        }
+        let mut kind = None;
+        let (mut offset, mut time_end) = (0, 0);
+        let mut end = format.len();
+        for (part, escaped) in parts(format) {
+            let start = offset;
+            offset += part.len() + usize::from(escaped);
+            let next = match (part, escaped) {
+                ("d" | "dd" | "ddd" | "dddd" | "m" | "mm" | "mmm" | "mmmm" | "yy" | "yyyy", false) => Date,
+                ("h" | "hh" | "H" | "HH" | "n" | "nn" | "s" | "ss" | "tt", false) => Time,
+                _ => continue,
+            };
+            if *kind.get_or_insert(next) != next {
+                end = if next == Time { start } else { time_end };
+                break;
+            }
+            if next == Time {
+                time_end = offset;
+            }
+        }
+        let (section, rest) = format.split_at(end);
+        format = rest;
+        Some((kind.unwrap_or(Date), section))
+    })
+}
+
 /// A custom pattern replaces both the short date and the time. An empty one leaves the date
 /// to the view, where it has its own colour.
 pub fn display(now: i64, h24: bool, seconds: bool, format: &str) -> String {
@@ -122,6 +161,22 @@ mod tests {
         assert_eq!(f(t - 1), "2024-02-29 • 23:59:59 | 11:59 PM");
         assert_eq!(f(t), "2024-03-01 • 00:00:00 | 12:00 AM");
         assert_eq!(display(t + 3723, true, false, "d/m/yy hh:n:s"), "1/3/24 01:2:3");
+    }
+
+    #[test]
+    fn separates_date_and_time_without_changing_the_text() {
+        use Section::{Date, Time};
+        let runs = |s| sections(s).collect::<Vec<_>>();
+        assert_eq!(runs("d/m | dddd dd mmmm | HH:nn:ss"), [(Date, "d/m | dddd dd mmmm | "), (Time, "HH:nn:ss")]);
+        assert_eq!(runs("h:nn tt • dd/mm"), [(Time, "h:nn tt"), (Date, " • dd/mm")]);
+        assert_eq!(runs("dd HH:nn yyyy"), [(Date, "dd "), (Time, "HH:nn"), (Date, " yyyy")]);
+        assert_eq!(runs(r"dd/mm \H"), [(Date, r"dd/mm \H")]);
+        assert_eq!(runs(r"HH:nn:ss \d"), [(Time, r"HH:nn:ss \d")]);
+        assert!(runs("").is_empty());
+        for pattern in [r"dd/mm \🕒 HH:nn:ss", "HH:nn · yyyy-mm-dd · hh:nn tt", "ddHHmm", "🕒"] {
+            let render = |f| display(45123, true, false, f);
+            assert_eq!(sections(pattern).map(|(_, f)| render(f)).collect::<String>(), render(pattern));
+        }
     }
 
     #[test]

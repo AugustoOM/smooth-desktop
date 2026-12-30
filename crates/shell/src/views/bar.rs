@@ -54,6 +54,28 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     }
 }
 
+/// Measure and draw the same styled sections on the bar and in the live settings preview.
+pub(super) fn custom_clock(st: &State, sh: &Shared, ui: Option<&Ui>, format: &str, mut area: Rect) -> f32 {
+    use smooth_core::bar_clock::{display, sections, Section};
+    let start = area.x;
+    for (kind, pattern) in sections(format) {
+        if area.w <= 0.0 {
+            break;
+        }
+        let (size, weight, color) = match kind {
+            Section::Date => (13.0, 400, st.pal.dim),
+            Section::Time => (13.5, 600, st.pal.text),
+        };
+        // Reserve two digits even for unpadded seconds. Measure trailing separators too.
+        let sample = display(st.now - st.now.rem_euclid(60) + 58, st.h24(), false, pattern);
+        let r = area.cut_left(sh.measure(&sample, size, weight, None).0.ceil() + 1.0);
+        if let Some(ui) = ui {
+            ui.text(&st.bar_clock(pattern), r, size, weight, color);
+        }
+    }
+    area.x - start
+}
+
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
     let h = if i == Island::Pill { pill_height(st) } else { H };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
@@ -328,10 +350,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let sample = smooth_core::bar_clock::display(22 * 3600 + 58 * 60 + 58, st.h24(), g.show_seconds, "");
                     f.sized(&time, &sample, 13.5, 600, c.text);
                 } else {
-                    // Reserve two digits for unpadded seconds. A pasted pattern cannot crowd out the apps.
-                    let sample = smooth_core::bar_clock::display(st.now - st.now.rem_euclid(60) + 58, st.h24(), false, &g.clock_format);
-                    let width = f.sh.measure(&sample, 13.5, 600, None).0.ceil() + 2.0;
-                    f.add(width.min(ctx.w * 0.4), |ui, r| ui.text(&time, r, 13.5, 600, c.text));
+                    // Leave room for the other islands, even with a very long pattern.
+                    let area = rect(f.x, 0.0, ctx.w * 0.4, f.h);
+                    f.x += custom_clock(st, f.sh, f.ui.as_deref(), &g.clock_format, area);
                 }
             });
             f.gap(4.0);
